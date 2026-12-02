@@ -1,0 +1,13 @@
+# Instalados com --no-deps: puxariam um PyTorch de CPU do PyPI.
+# As dependencias que o --no-deps pula estao em core.txt e no Dockerfile.
+# transformers 5.x exige torch >= 2.6 final e DESATIVA o torch 2.6.0a0 da imagem NVIDIA;
+# a linha 4.57 aceita esse torch (verificado no container nvcr.io/nvidia/pytorch:25.01-py3).
+huggingface-hub>=0.34,<1.0
+hf-xet
+tokenizers>=0.22,<0.23
+safetensors
+transformers>=4.57,<4.58
+accelerate
+ctranslate2>=4.5
+faster-whisper>=1.1
+openai-whisper

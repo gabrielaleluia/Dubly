@@ -1,0 +1,7 @@
+jobs
+web
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.env

@@ -1,0 +1,82 @@
+# Dubly - API + pipelines (GPU NVIDIA)
+# Base com PyTorch + CUDA da NVIDIA. Nunca reinstalar o torch.
+FROM nvcr.io/nvidia/pytorch:25.01-py3
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PYTHONIOENCODING=utf-8 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_CONSTRAINT=/opt/constraints.txt \
+    HF_HOME=/root/.cache/huggingface \
+    PIPER_DATA_DIR=/root/.cache/piper \
+    TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 \
+    COQUI_TOS_AGREED=1 \
+    JOBS_DIR=/app/jobs \
+    SCRIPTS_DIR=/app/scripts \
+    IN_CONTAINER=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ffmpeg rubberband-cli libsndfile1 espeak-ng git curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Congela torch, torchvision, numpy e triton nas versoes da imagem
+RUN python -m pip freeze | grep -iE '^(torch|torchvision|numpy|triton|pytorch-triton)==' > /opt/constraints.txt; \
+    if [ -f /etc/pip/constraint.txt ]; then cat /etc/pip/constraint.txt >> /opt/constraints.txt; fi; \
+    echo "--- constraints ---" && cat /opt/constraints.txt
+
+WORKDIR /app
+COPY requirements/ /app/requirements/
+COPY docker/ /app/docker/
+RUN sed -i 's/\r$//' /app/docker/*.sh
+
+# 1) API e utilitarios
+RUN python -m pip install -r /app/requirements/core.txt
+
+# 2) Pacotes de ML que puxariam um torch de CPU: --no-deps
+#    (as dependencias que o --no-deps pula estao em core.txt)
+RUN python -m pip install --no-deps -r /app/requirements/ml-nodeps.txt \
+    && python -m pip freeze | grep -iE '^(transformers|huggingface-hub|huggingface_hub|tokenizers|safetensors)==' >> /opt/constraints.txt \
+    && echo "--- constraints ---" && cat /opt/constraints.txt
+
+# 3) Motores opcionais (bark, nemo, pyannote, demucs, xtts, piper)
+RUN bash /app/docker/install_optional.sh
+
+# 4) Verificacoes: o torch continua com CUDA e o essencial importa
+RUN python - <<'EOF'
+import torch
+v = torch.__version__
+assert "+cpu" not in v, f"PyTorch de CPU instalado por engano: {v}"
+assert torch.version.cuda, f"PyTorch sem CUDA: {v}"
+print("torch", v, "cuda", torch.version.cuda)
+import uvicorn, fastapi, edge_tts, whisper, faster_whisper, transformers, yt_dlp, soundfile  # noqa
+from transformers.utils import is_torch_available
+assert is_torch_available(), f"transformers {transformers.__version__} desativou o torch {v}"
+from transformers import M2M100ForConditionalGeneration  # noqa
+print("imports essenciais: ok | transformers", transformers.__version__)
+# motores opcionais: so informa
+import importlib, json
+status = {}
+for mod in ["bark", "nemo.collections.asr", "pyannote.audio", "demucs", "TTS.api", "piper", "torchaudio"]:
+    try:
+        importlib.import_module(mod)
+        if mod == "nemo.collections.asr":  # o import passa mesmo sem pkg_resources; o carregamento do modelo nao
+            from nemo.collections.asr.modules import AudioToMelSpectrogramPreprocessor
+            AudioToMelSpectrogramPreprocessor()
+        if mod == "TTS.api":  # TTS.api importa sem ko_speech_tools; a clonagem (tokenizador do XTTS) nao
+            from TTS.tts.layers.xtts.tokenizer import VoiceBpeTokenizer  # noqa: F401
+        status[mod] = True
+        print(f"opcional {mod}: ok")
+    except Exception as e:
+        status[mod] = False
+        print(f"opcional {mod}: INDISPONIVEL ({type(e).__name__}: {str(e)[:160]})")
+json.dump(status, open("/opt/engines_import.json", "w"), indent=2)
+EOF
+
+COPY scripts/ /app/scripts/
+COPY api/ /app/api/
+COPY tests/ /app/tests/
+
+EXPOSE 8000
+WORKDIR /app/api
+CMD ["sh", "-c", "mkdir -p /app/jobs/tmp && export TMPDIR=/app/jobs/tmp && exec python -m uvicorn server:app --host 0.0.0.0 --port 8000"]

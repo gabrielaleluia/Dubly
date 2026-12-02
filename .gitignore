@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+jobs/*
+!jobs/.gitkeep
+web/node_modules/
+web/.next/
+.pytest_cache/
+web/next-env.d.ts
+web/*.tsbuildinfo
+.claude/settings.local.json
+PROMPT_DUBLAR.md

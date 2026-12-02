@@ -1,0 +1,29 @@
+# Dependencias da API e utilitarios (nenhuma puxa PyTorch)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+httpx>=0.27
+anthropic>=0.40
+edge-tts>=6.1.0
+yt-dlp>=2025.1.1
+soundfile>=0.12
+sentencepiece>=0.2
+regex
+tqdm
+pyyaml
+requests
+filelock
+fsspec
+packaging
+psutil
+tiktoken
+more-itertools
+numba
+# O ASR decodifica o audio com ffmpeg (scripts/asr.py:load_audio_16k), entao a versao do
+# PyAV nao importa; fixar uma antiga obrigaria a compila-lo sem wheel pronta.
+av>=12
+onnxruntime>=1.18
+scipy
+einops
+funcy
+pytest

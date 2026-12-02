@@ -1,0 +1,3 @@
+# Para rodar a API e os testes unitarios fora do Docker (sem GPU).
+-r core.txt
+numpy
