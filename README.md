@@ -59,11 +59,11 @@ Sem esse teste passando, o app até sobe, mas roda tudo na CPU, muito mais devag
 Com Git:
 
 ```powershell
-git clone <URL-do-repositorio> dubly
+git clone https://github.com/gabrielaleluia/Dubly.git
 ```
 
 ```powershell
-cd dubly
+cd Dubly
 ```
 
 Sem Git: baixe o ZIP pelo botão **Code → Download ZIP** do GitHub, extraia e abra o PowerShell na pasta extraída.
