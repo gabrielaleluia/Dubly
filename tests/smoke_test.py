@@ -53,12 +53,19 @@ def serve(directory: Path) -> tuple[http.server.ThreadingHTTPServer, str]:
     return srv, f"http://127.0.0.1:{srv.server_address[1]}"
 
 
-def ollama_alive() -> bool:
+def ollama_model() -> str | None:
+    """Um modelo instalado no Ollama (o padrao do corte viral, se existir), ou None."""
     host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
     try:
-        return httpx.get(f"{host}/api/tags", timeout=3).status_code == 200
-    except httpx.HTTPError:
-        return False
+        models = httpx.get(f"{host}/api/tags", timeout=3).json().get("models", [])
+    except (httpx.HTTPError, ValueError):
+        return None
+    if not models:
+        return None
+    names = [m["name"] for m in models]
+    if "qwen2.5:7b" in names:
+        return "qwen2.5:7b"
+    return min(models, key=lambda m: m.get("size", 0))["name"]  # o menor = mais rapido no teste
 
 
 # ------------------------------------------------------------------ modo API
@@ -118,13 +125,15 @@ def run_api(base: str, video: Path, url: str) -> dict[str, bool]:
     check("dublar", api.upload("/api/jobs/upload", video,
                                {"src": "en", "tgt": "pt", "whisper_model": "small", "translator": "m2m100", "tts": "edge"}),
           ["/api/jobs/{id}/download", "/api/jobs/{id}/subtitles?lang=trad", "/api/jobs/{id}/metrics"])
-    if ollama_alive():
+    model = ollama_model()
+    if model:
+        print(f"[cortar-viral] usando o modelo {model} do Ollama")
         check("cortar-viral", api.upload("/api/jobs/cut/upload", video,
                                          {"mode": "viral", "num_clips": 1, "min_duration": 3, "max_duration": 9,
-                                          "llm_provider": "ollama", "whisper_model": "small"}),
+                                          "llm_provider": "ollama", "llm_model": model, "whisper_model": "small"}),
               ["/api/jobs/{id}/clips"])
     else:
-        print("[cortar-viral] pulado: Ollama inacessivel")
+        print("[cortar-viral] pulado: Ollama inacessivel ou sem modelos instalados")
     return results
 
 

@@ -41,9 +41,13 @@ def _ollama(prompt, model, system, temperature, json_mode, timeout) -> str:
         body["format"] = "json"
     try:
         r = httpx.post(f"{OLLAMA_HOST}/api/chat", json=body, timeout=timeout)
-        r.raise_for_status()
     except httpx.HTTPError as e:
         raise LLMError(f"Ollama indisponivel em {OLLAMA_HOST}: {e}") from e
+    if r.status_code == 404 and "not found" in r.text:
+        raise LLMError(f"O modelo '{model}' nao esta instalado no Ollama. Instale com: ollama pull {model} "
+                       f"(ou escolha outro modelo instalado)")
+    if r.status_code >= 400:
+        raise LLMError(f"erro {r.status_code} do Ollama: {r.text[:300]}")
     return r.json().get("message", {}).get("content", "")
 
 
